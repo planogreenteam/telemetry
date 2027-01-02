@@ -5,6 +5,8 @@
 # telemetry_receiver.py uses, and saves the API token to .env. Later runs just
 # start it again. Data is kept in Docker volumes, so it survives restarts.
 
+param([switch]$NoBrowser)   # start-grafana.ps1 uses this
+
 $Name       = 'influxdb'
 $Image      = 'influxdb:2.7'
 $Url        = 'http://localhost:8086'
@@ -158,4 +160,5 @@ else {
 
 Write-Host "InfluxDB is running at $Url (username: $Username)" -ForegroundColor Green
 Write-Host "To stop it: docker stop $Name"
-Start-Process $Url
+if (-not $NoBrowser) { Start-Process $Url }
+exit 0

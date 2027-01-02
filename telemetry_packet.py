@@ -139,9 +139,9 @@ MPPT_FIELD_LAYOUT = (
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# BMS field layout — EG4 LL-S over RS485 Modbus (see BMS/bms_normalizer.py)
+# BMS field layout — Eco-Worthy battery over RS485 (see BMS/bms_normalizer.py)
 #
-# One Modbus poll is a complete snapshot, so every packet carries all 16
+# One poll is a complete snapshot, so every packet carries all 16
 # fields (~44 bytes). SOC rides on every packet. Individual cell voltages
 # stay on the on-car CSV; the radio carries max/min/sum.
 # ─────────────────────────────────────────────────────────────────────────────

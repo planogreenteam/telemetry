@@ -12,7 +12,7 @@ generalised:
 
   - Within a source, tracks state per packet_id, because an MPPT's power
     (0) and status (1) frames carry disjoint fields. Readings without a
-    packet_id (the BMS: one Modbus poll is one complete snapshot) use a
+    packet_id (the BMS: one poll is one complete snapshot) use a
     single slot per source.
 
 Configurable per-field deltas: when ANY watched field has moved by at

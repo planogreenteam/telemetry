@@ -3,7 +3,7 @@
 
 Sources (each optional; `--device all` runs whichever can be opened):
     bmv  Victron BMV-712 shunt        VE.Direct over USB
-    bms  EG4 LL-S battery BMS         Modbus RTU over RS485 (RJ45 -> USB)
+    bms  Eco-Worthy battery BMS       RS485 (RJ45 -> USB)
     rtd  motor PT100 on a MAX31865    SPI (spidev, CE0)
     gps  u-blox USB GPS mouse (speed) NMEA over USB serial
     can  TPEE SEC-B175 MPPTs          CAN bus (SocketCAN) -- legacy, only
@@ -72,13 +72,13 @@ DEFAULT_CURRENT_DELTA_MA = 200
 DEFAULT_POWER_DELTA_W = 10
 DEFAULT_HEARTBEAT_SECONDS = 3
 
-# BMS (EG4 LL-S over RS485): the team's FTDI FT232R USB-RS485 adapter.
+# BMS (Eco-Worthy battery over RS485): the team's FTDI FT232R USB-RS485 adapter.
 # The by-id path comes from the adapter's own serial number (A994Y1KM), so
 # it works in any USB port and never swaps like /dev/ttyUSB* can. A
 # different adapter needs its own path (`ls /dev/serial/by-id/`).
 DEFAULT_BMS_PORT = "/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_A994Y1KM-if00-port0"
 DEFAULT_BMS_BAUD = 9600
-DEFAULT_BMS_ADDRESS = 1          # battery DIP-switch address
+DEFAULT_BMS_ADDRESS = 1          # battery address switches
 DEFAULT_BMS_POLL_SECONDS = 1.0
 DEFAULT_BMS_DEVICE_ID = 20
 # SOC is the number the team watches most, so the BMS heartbeat is short:
@@ -871,12 +871,12 @@ def build_bmv_sender_components(args):
 
 
 def build_bms_sender_components(args):
-    """EG4 LL-S over RS485: one Modbus poll = one complete snapshot."""
+    """Eco-Worthy battery over RS485: one poll = one complete snapshot."""
     from BMS.bms_normalizer import normalize_bms_frame
-    from BMS.bms_reader import EG4ModbusReader
+    from BMS.bms_reader import EcoWorthyReader
 
     def open_reader():
-        return EG4ModbusReader(
+        return EcoWorthyReader(
             args.bms_port,
             baud=args.bms_baud,
             address=args.bms_address,
@@ -1100,12 +1100,12 @@ def build_parser():
 
     # BMS (RS485)
     parser.add_argument("--bms-port", default=DEFAULT_BMS_PORT,
-                        help="USB-RS485 adapter serial device for the EG4 battery")
+                        help="USB-RS485 adapter serial device for the battery")
     parser.add_argument("--bms-baud", type=int, default=DEFAULT_BMS_BAUD)
     parser.add_argument("--bms-address", type=int, default=DEFAULT_BMS_ADDRESS,
-                        help="Battery Modbus address (its DIP-switch setting)")
+                        help="Battery address (its address switches)")
     parser.add_argument("--bms-poll-seconds", type=float, default=DEFAULT_BMS_POLL_SECONDS,
-                        help="Seconds between Modbus polls")
+                        help="Seconds between battery polls")
     parser.add_argument("--bms-device-id", type=int, default=DEFAULT_BMS_DEVICE_ID,
                         help="Telemetry device id for BMS")
     parser.add_argument("--csv-path-bms", default=DEFAULT_CSV_PATH_BMS,
