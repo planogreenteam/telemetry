@@ -552,7 +552,7 @@ DEFAULT_INFLUX_ORG = os.getenv("INFLUX_ORG", "my-org")
 DEFAULT_INFLUX_BUCKET = os.getenv("INFLUX_BUCKET", "Default-data")
 DEFAULT_INFLUX_BUCKET_BMV = os.getenv("INFLUX_BUCKET_BMV", "BMV-data")
 DEFAULT_INFLUX_BUCKET_CAN = os.getenv("INFLUX_BUCKET_CAN", "CAN-data")
-# RS485 BMS data (EG4 LL-S) gets its own bucket.
+# RS485 BMS data gets its own bucket.
 DEFAULT_INFLUX_BUCKET_BMS = os.getenv("INFLUX_BUCKET_BMS", "BMS-data")
 DEFAULT_INFLUX_BUCKET_RTD = os.getenv("INFLUX_BUCKET_RTD", "RTD-data")
 DEFAULT_INFLUX_BUCKET_GPS = os.getenv("INFLUX_BUCKET_GPS", "GPS-data")

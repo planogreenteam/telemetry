@@ -8,7 +8,7 @@ A Raspberry Pi on the car reads five devices and sends compact binary packets ov
 flowchart LR
     subgraph Car["Car: Raspberry Pi (telemetry_sender.py)"]
         BMV["Victron BMV-712 shunt<br/>VE.Direct USB"] --> S
-        BMS["EG4 LL-S battery BMS<br/>RS485 / Modbus RTU via USB"] --> S
+        BMS["Eco-Worthy battery BMS<br/>RS485 via USB"] --> S
         MPPT["6x TPEE SEC-B175 MPPTs<br/>CAN bus (can0)"] --> S
         RTD["Motor PT100 probe + MAX31865<br/>SPI (spidev0.0)"] --> S
         GPS["u-blox GPS mouse<br/>NMEA over USB"] --> S
@@ -26,7 +26,7 @@ flowchart LR
 | Source | Hardware | Connection to the Pi | Code | Telemetry device_id |
 |---|---|---|---|---|
 | `bmv` | Victron BMV-712 battery shunt | VE.Direct USB cable | `BMV/` | 1 |
-| `bms` | EG4 LL-S battery BMS | Battery RJ45 RS485 port → USB-RS485 adapter (Modbus RTU, 9600 8N1) | `BMS/` | 20 |
+| `bms` | Eco-Worthy 48 V LiFePO4 server rack battery (JBD BMS) | Battery RJ45 RS485-1 port → USB-RS485 adapter (9600 8N1) | `BMS/` | 20 |
 | `rtd` | Motor temperature: PT100 3-wire probe (Adafruit #3290) on a MAX31865 board (Adafruit #3328) | SPI0, chip select CE0 (`/dev/spidev0.0`) | `RTD/` | 30 |
 | `gps` | Vehicle speed: u-blox USB GPS mouse | USB (NMEA serial, 9600) | `GPS/` | 40 |
 | `can` | 6× TPEE SEC-B175 MPPTs (legacy: no longer on the car) | CAN bus through an MCP2515 CAN hat (SocketCAN `can0`) | `CAN/` | 1–6 (one per board) |
@@ -48,9 +48,9 @@ BMV/   bmv_reader.py      VE.Direct text protocol reader (checksum-verified)
        bmv_policy.py      BMV send policy (alarms, SOC changes, deltas, heartbeat)
        bmv_handler.py     Receiver console formatter
 
-BMS/   bms_reader.py      Modbus RTU client for the EG4 battery (pyserial only)
-       bms_normalizer.py  Register map + decoding (SOC, voltage, current, capacity, cells)
-       bms_probe.py       Bench tool: find the battery's address and dump/decode its registers
+BMS/   bms_reader.py      RS485 reader for the Eco-Worthy battery (read only, CRC-verified)
+       bms_normalizer.py  Battery reply -> named fields, protection and alarm names
+       bms_probe.py       Bench tool: find the battery's address and print one full reading
        bms_handler.py     Receiver console formatter
 
 CAN/   can_reader.py      SocketCAN reader with kernel-level ID filtering
@@ -104,30 +104,24 @@ ls -l /dev/serial/by-id/
 ### BMV-712 (VE.Direct)
 Plug in the Victron VE.Direct USB cable. The default port in `telemetry_sender.py` (`DEFAULT_BMV_PORT`) is the team's cable; change it or pass `--bmv-port` if you use a different cable. The baud rate is 19200.
 
-### EG4 LL-S battery (RS485 / Modbus)
-1. **Wiring.** Connect the battery's RS485 RJ45 port to a USB-RS485 adapter.
-   - Take the A/B (and GND) pins from the EG4 manual's pinout for the RS485 port.
-   - **If A and B are swapped, the battery never answers.** Swapping them causes no damage, so it's the first thing to try.
-2. **Address.** The battery's DIP switches set its Modbus address. A single battery is normally 1. Pass it as `--bms-address`.
-3. **Port.** The team's FTDI FT232R adapter is the default (`DEFAULT_BMS_PORT` in `telemetry_sender.py`): `/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_A994Y1KM-if00-port0`. It works in any USB port. If you swap in a different adapter, find its path with `ls /dev/serial/by-id/` and update `DEFAULT_BMS_PORT` or pass `--bms-port`.
-4. **Register map.** EG4 doesn't publish one. The map in `BMS/bms_normalizer.py` was built from a `bms_probe` dump of the team's battery, checked against its display:
-   - **Confirmed:** SOC (reg 21), pack voltage (reg 22), remaining and full Ah (regs 26/27), cell count (reg 41), cells 1–16 (regs 113–128).
-   - **Probable:** current (reg 23) read 0 A in the dump. Confirm it by running the probe while current is flowing and checking the sign.
-   - **Temperature:** register 24 is the hottest cell sensor, sent as `temp_max_c`. The battery answers only registers 0–128, and the individual cell sensors and the PCB temperature aren't among them. To look for them in the second ("input") register table, run `python3 -m BMS.bms_probe --input-registers`.
-   - **Not identified yet:** the alarm flags are **not sent**. Unidentified registers are logged raw to `bms_data.csv` as `reg_NN` columns, so they can be matched against the display later.
+### Eco-Worthy battery (RS485)
+The battery is an Eco-Worthy 48 V LiFePO4 server rack battery with a JBD UP16S BMS.
 
-   To run the probe (from the repo folder, with the sender stopped):
+1. **Wiring.** Run an RJ45 cable from the battery's **RS485-1** port to the USB-RS485 adapter, and plug the adapter into the Pi.
+2. **Port.** The team's FTDI FT232R adapter is the default (`DEFAULT_BMS_PORT` in `telemetry_sender.py`): `/dev/serial/by-id/usb-FTDI_FT232R_USB_UART_A994Y1KM-if00-port0`. It works in any USB port. If you swap in a different adapter, find its path with `ls /dev/serial/by-id/` and update `DEFAULT_BMS_PORT` or pass `--bms-port`.
+3. **Address.** The team's battery answers at address 1, the default. It's set by the battery's address switches; pass a different one as `--bms-address`.
+4. **Check it** from the repo folder, with the sender stopped:
    ```bash
-   python3 -m BMS.bms_probe --scan         # which address answers?
-   python3 -m BMS.bms_probe --address 1    # raw dump + decoded values
+   python3 -m BMS.bms_probe           # one full reading
+   python3 -m BMS.bms_probe --scan    # which address and baud rate answers?
    ```
-   The probe uses the same adapter as the sender by default. Add `--port COM5` (or another path) to use a different one:
-   ```bash
-   python3 -m BMS.bms_probe --port COM5 --scan
-   ```
-   - Compare the decoded SOC, pack voltage and cell voltages with the battery's display or the EG4 app. If a value is in the wrong place, edit the `REG` table in `BMS/bms_normalizer.py`.
-   - If discharge shows as a **positive** current, set `CURRENT_SIGN = -1`. The rest of the system expects discharge to be negative.
-   - While running, the normalizer warns in the log if SOC reads over 100 % or the sum of the cells differs from the pack voltage by more than 1 V. Either warning means the register map is wrong.
+   Add `--port COM4` (or another path) to use a different adapter or a laptop.
+
+The code only ever **reads** from the battery. The same protocol can also switch its output off or reset it, so don't add commands that use function 0x79.
+
+The protocol isn't published by Eco-Worthy. The decoding in `BMS/bms_normalizer.py` follows [community notes](https://gist.github.com/ailusr/ede8b24e5cd8ff81fb804667de214b56) and has been checked against the team's battery at rest. **Not checked yet: the current's sign.** The rest of the system expects discharge to be negative. If the sender logs `current sign looks wrong`, set `CURRENT_SIGN = -1` in that file.
+
+Every reading is logged on the car in `bms_data.csv`, including all 16 cells, the four cell temperatures, the MOSFET and ambient temperatures, and the names of any active protections and alarms.
 
 ### MPPTs (CAN bus, legacy)
 Nothing on the car uses CAN any more, so `--device all` skips it. These steps only apply if you run `--device can` with the hat fitted.
@@ -240,7 +234,7 @@ LoRa airtime is limited, so readings are **not** all sent. Each device keeps a c
 | Device | Sends when... | Heartbeat |
 |---|---|---|
 | BMV | voltage ±50 mV, current ±200 mA, power ±10 W, SOC changes by a whole percent, or a new alarm | 3 s |
-| BMS | **SOC ±1 %**, voltage ±0.2 V, current ±1 A, highest/lowest cell ±10 mV | 10 s |
+| BMS | **SOC ±1 %**, voltage ±0.2 V, current ±1 A, highest/lowest cell ±10 mV, or any protection or alarm changes | 10 s |
 | MPPT | PV voltage ±2 V, PV current ±0.5 A, PV power ±1 W, battery voltage ±1 V; status frames at most every 5 s per board | 5 s |
 | RTD | motor temperature ±0.5 °C, or a sensor fault appears or clears | 10 s |
 | GPS | speed ±0.5 mph, or the satellite fix is gained or lost | 5 s |
@@ -275,7 +269,7 @@ Fields carried over the radio:
 | Device | Fields |
 |---|---|
 | BMV | voltage_mv, current_ma, power_w, charge_state (SOC %), alarm, elapsed_s, peak_current_ma |
-| BMS | battery_voltage_v, battery_current_a, soc_pct, soh_pct, cell_v_max_mv, cell_v_min_mv, cell_max_idx, cell_min_idx, cell_sum_v, temp_max_c, remaining_ah, elapsed_s (the layout also has slots for temp_avg_c and the warning/protection/error flags, which are sent once their registers are identified) |
+| BMS | battery_voltage_v, battery_current_a, soc_pct, soh_pct, cell_v_max_mv, cell_v_min_mv, cell_max_idx, cell_min_idx, cell_sum_v, temp_max_c, temp_avg_c, remaining_ah, warning_flags, protection_flags, error_code, elapsed_s (what each flag bit means is listed in `BMS/bms_normalizer.py`; the receiver's console shows active ones by name) |
 | MPPT | pv_voltage_v, pv_current_a, pv_power_w, battery_voltage_v, battery_current_a, mode, fault, enabled, ambient_temp_c, heatsink_temp_c, mppt_index, packet_id |
 | RTD | motor_temp_c, resistance_ohm, fault (a reading with a fault carries only `fault`, so a broken probe never shows up as a believable temperature). The receiver adds `motor_temp_f`, computed from `motor_temp_c`, so Fahrenheit isn't sent over the radio. |
 | GPS | speed_mph, fix (1 = satellite fix, 0 = none; without a fix no speed is sent, so a lost signal never looks like a stopped car). The receiver adds `speed_kmh`, computed from `speed_mph`. |
@@ -314,6 +308,8 @@ An older commit had a token hard-coded in `telemetry_receiver.py`, so it is stil
 
 **Running InfluxDB on Windows:** with Docker Desktop installed, run `powershell -ExecutionPolicy Bypass -File .\start-influxdb.ps1` from the repo folder. The first run creates the org, all the buckets and `.env`, then opens http://localhost:8086. Run it again any time to restart InfluxDB.
 
+**Running Grafana on Windows:** run `powershell -ExecutionPolicy Bypass -File .\start-grafana.ps1` the same way. It starts InfluxDB too, and on the first run connects Grafana to it and imports the team dashboard, then opens http://localhost:3000.
+
 InfluxDB writes run on a background thread. If InfluxDB is slow or down, the receiver keeps receiving and `received_events.csv` still records everything.
 
 **Create the `RTD-data` and `GPS-data` buckets in InfluxDB** (or point `--influx-bucket-rtd` / `--influx-bucket-gps` at existing ones) before running the receiver. Otherwise those writes fail, though CSV still records them.
@@ -337,8 +333,9 @@ python3 LORA/sender.py --port /dev/serial/by-id/<lora-modem> --text hello
 
 | Symptom | Things to check |
 |---|---|
-| `[bms-reader] ... failed polls, last error: no reply` | A/B wires swapped, wrong `--bms-address`, wrong port, battery off. Run `bms_probe --scan`. |
-| `[bms] WARNING: cell sum ... != pack voltage` or `SOC reads 150 %` | The register map is wrong for this battery firmware. Check it with `bms_probe` and fix `REG`. |
+| `[bms-reader] ... failed polls, last error: no reply` | Cable not in the battery's RS485-1 port, battery off, wrong `--bms-address`, wrong serial port, or A/B wires swapped. Run `bms_probe --scan`. |
+| `[bms] WARNING: cell sum ... != pack voltage` or `SOC reads 150 %` | The battery's firmware uses a different layout. Check it with `bms_probe --raw` against the protocol notes. |
+| `[bms] WARNING: current sign looks wrong` | Set `CURRENT_SIGN = -1` in `BMS/bms_normalizer.py`. |
 | `[bmv-reader] Checksum FAILED` now and then | Electrical noise on the VE.Direct cable; bad blocks are dropped. If it happens constantly, check the cable. |
 | `[bmv-reader] Non-tab-delimited line` | Wrong port or baud rate for the BMV. |
 | An MPPT never appears | Its ID isn't in `MPPT_EFFECTIVE_IDS`; check `candump can0`. |
